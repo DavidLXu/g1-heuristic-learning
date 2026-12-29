@@ -36,5 +36,5 @@ python minimal.py   # Standalone 38s headless 10-stage verification loop
 
 ## Credits
 
-- Inspired by [@Trinkle23897](https://github.com/Trinkle23897)'s Heuristic Learning and [@MilesCranmer](https://github.com/MilesCranmer)'s [PySR](https://github.com/MilesCranmer/PySR).
+- Follow-up to our earlier 103-byte dexterous hand trial ([revo3-heuristic-learning](https://github.com/DavidLXu/revo3-heuristic-learning)), originally inspired by [@Trinkle23897](https://github.com/Trinkle23897)'s Heuristic Learning and [@MilesCranmer](https://github.com/MilesCranmer)'s [PySR](https://github.com/MilesCranmer/PySR).
 - Unitree G1 29-DoF MJCF model from [google-deepmind/mujoco_menagerie](https://github.com/google-deepmind/mujoco_menagerie) (BSD-3-Clause).
