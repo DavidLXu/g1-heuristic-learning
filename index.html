@@ -1,0 +1,872 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Unitree G1 — 816-Byte Closed-Loop Controller (Live MuJoCo WASM)</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --border: #e2e8f0;
+      --muted: #808c9e;
+      --muted-kw: #68758a;
+      --ink: #0f172a;
+      --kw: #7c3aed;
+      --fn: #2563eb;
+      --str: #9333ea;
+      --num: #d97706;
+      --hl-bg: #f3eeff;
+      --hl-border: #e2d8fe;
+      --hl-bar: #8b5cf6;
+      --wt-bg: #e9d5ff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      min-height: 100vh;
+    }
+    .page {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 24px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+    }
+    .viewport-card {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 992 / 550;
+      min-height: 310px;
+      max-height: 550px;
+      border-radius: 16px;
+      border: 2px solid var(--border);
+      overflow: hidden;
+      background: linear-gradient(180deg, #f7f9fc 0%, #eef3f9 48%, #e4ebf4 100%);
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #sim-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+    #sim-canvas:active { cursor: grabbing; }
+
+    /* Loading overlay */
+    .loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(248, 250, 253, 0.88);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 20;
+      transition: opacity 0.3s ease;
+    }
+    .loader.hidden { opacity: 0; pointer-events: none; }
+    .loader-bar-track {
+      width: 180px;
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .loader-bar-fill {
+      height: 100%;
+      width: 8%;
+      background: var(--kw);
+      border-radius: 999px;
+      transition: width 0.15s ease;
+    }
+    .loader-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: #64748b;
+      letter-spacing: 0.01em;
+    }
+
+    /* Subtle bottom-left mode pills (zero top-left clutter) */
+    .mini-controls {
+      position: absolute;
+      left: 16px;
+      bottom: 16px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      z-index: 10;
+    }
+    .pill-btn {
+      appearance: none;
+      border: 1px solid rgba(203, 213, 225, 0.92);
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #475569;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      box-shadow: 0 2px 0 rgba(203, 213, 225, 0.75);
+      transition: all 0.1s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pill-btn:hover { background: #ffffff; color: #0f172a; }
+    .pill-btn.active {
+      background: rgba(124, 58, 237, 0.94);
+      border-color: #6d28d9;
+      color: #ffffff;
+      box-shadow: 0 2px 0 rgba(91, 33, 182, 0.9);
+    }
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Tactile 3D Keyboard Keycaps in Bottom-Right (matches showcase video) */
+    .keycluster {
+      position: absolute;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      z-index: 10;
+      touch-action: none;
+    }
+    .arrow-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 44px);
+      grid-template-rows: repeat(2, 42px);
+      gap: 6px;
+    }
+    .keycap {
+      position: relative;
+      height: 42px;
+      border-radius: 9px;
+      border: 1px solid rgba(203, 213, 225, 0.95);
+      background: rgba(255, 255, 255, 0.92);
+      color: #475569;
+      box-shadow: 0 3px 0 rgba(203, 213, 225, 0.88), 0 4px 10px rgba(15, 23, 42, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+      transition: transform 0.05s ease, background 0.06s ease, color 0.06s ease, box-shadow 0.05s ease;
+    }
+    .keycap.shift-key {
+      width: 78px;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 0 8px;
+    }
+    .keycap.up-key    { grid-column: 2; grid-row: 1; }
+    .keycap.left-key  { grid-column: 1; grid-row: 2; }
+    .keycap.down-key  { grid-column: 2; grid-row: 2; }
+    .keycap.right-key { grid-column: 3; grid-row: 2; }
+
+    .keycap svg {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      fill: currentColor;
+      pointer-events: none;
+    }
+    .keycap.shift-key svg {
+      width: 13px;
+      height: 13px;
+      fill: none;
+      stroke-width: 2;
+    }
+    .keycap.pressed {
+      transform: translateY(2px);
+      background: rgba(124, 58, 237, 0.96);
+      border-color: #6d28d9;
+      color: #ffffff;
+      box-shadow: 0 1px 0 rgba(91, 33, 182, 0.95), 0 4px 14px rgba(124, 58, 237, 0.28);
+    }
+
+    /* Editorial Pure-White Code Presentation (matches Revo3 & G1 showcase) */
+    .code-wrap {
+      width: 100%;
+      overflow-x: auto;
+      padding: 2px 0;
+    }
+    .code-sheet {
+      font-family: "SF Mono", "SFMono-Regular", ui-monospace, Menlo, Consolas, monospace;
+      font-size: 11.6px;
+      line-height: 1.72;
+      white-space: pre;
+      color: var(--ink);
+      width: max-content;
+      margin: 0 auto;
+    }
+    .ln-muted { color: var(--muted); padding-left: 2px; }
+    .ln-muted .mkw { color: var(--muted-kw); }
+    .ln-spacer { height: 7px; }
+    .hl-pill {
+      display: inline-block;
+      background: var(--hl-bg);
+      border: 1px solid var(--hl-border);
+      border-left: 4px solid var(--hl-bar);
+      border-radius: 6px;
+      padding: 1px 9px 2px 8px;
+      margin: 1px 0;
+    }
+    .hl-block {
+      margin-left: 4ch;
+      background: var(--hl-bg);
+      border: 1px solid var(--hl-border);
+      border-left: 4px solid var(--hl-bar);
+      border-radius: 8px;
+      padding: 4px 11px 5px 9px;
+      margin-top: 2px;
+      margin-bottom: 2px;
+    }
+    .kw { color: var(--kw); }
+    .fn { color: var(--fn); }
+    .num { color: var(--num); }
+    .str { color: var(--str); }
+    .wt {
+      color: var(--str);
+      background: var(--wt-bg);
+      padding: 1px 3px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+
+    @media (max-width: 680px) {
+      .page { padding: 14px 12px 24px; gap: 14px; }
+      .viewport-card { aspect-ratio: 1 / 0.84; }
+      .arrow-grid {
+        grid-template-columns: repeat(3, 39px);
+        grid-template-rows: repeat(2, 38px);
+        gap: 5px;
+      }
+      .keycap { height: 38px; }
+      .keycap.shift-key { width: 68px; font-size: 12px; }
+      .keycluster { right: 12px; bottom: 12px; gap: 7px; }
+      .mini-controls { left: 12px; bottom: 12px; }
+      .code-sheet { font-size: 10.8px; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="viewport-card">
+      <canvas id="sim-canvas"></canvas>
+
+      <div class="loader" id="loader">
+        <div class="loader-bar-track"><div class="loader-bar-fill" id="loader-fill"></div></div>
+        <div class="loader-label" id="loader-text">Loading MuJoCo WASM &amp; 29-DoF G1…</div>
+      </div>
+
+      <div class="mini-controls">
+        <button class="pill-btn active" id="btn-auto" type="button" title="Toggle automated demo tour (or press any arrow key to drive)">
+          <span class="pill-dot"></span><span id="auto-label">Auto</span>
+        </button>
+        <button class="pill-btn" id="btn-reset" type="button" title="Reset robot to origin (R)">Reset</button>
+        <a class="pill-btn" href="https://github.com/DavidLXu/g1-heuristic-learning" target="_blank" rel="noopener">GitHub ↗</a>
+      </div>
+
+      <div class="keycluster" aria-label="Keyboard and touch controls">
+        <div class="keycap shift-key" data-key="SHIFT" title="Hold Shift + Up to Sprint (tap to toggle on touch)">
+          <svg viewBox="0 0 16 16"><path d="M8 2.5L2.5 8.5H6V13.5H10V8.5H13.5L8 2.5Z" stroke-linejoin="round"/></svg>
+          <span>Shift</span>
+        </div>
+        <div class="arrow-grid">
+          <div class="keycap up-key" data-key="UP" title="Walk Forward (Up / W)">
+            <svg viewBox="0 0 16 16"><path d="M8 3l-4.5 5h3v5h3V8h3L8 3z"/></svg>
+          </div>
+          <div class="keycap left-key" data-key="LEFT" title="Turn Left (Left / A)">
+            <svg viewBox="0 0 16 16"><path d="M3 8l5 4.5v-3h5v-3H8v-3L3 8z"/></svg>
+          </div>
+          <div class="keycap down-key" data-key="DOWN" title="Walk Backward (Down / S)">
+            <svg viewBox="0 0 16 16"><path d="M8 13l4.5-5h-3V3h-3v5h-3L8 13z"/></svg>
+          </div>
+          <div class="keycap right-key" data-key="RIGHT" title="Turn Right (Right / D)">
+            <svg viewBox="0 0 16 16"><path d="M13 8l-5-4.5v3H3v3h5v3L13 8z"/></svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="code-wrap" aria-label="816-byte Python controller source code">
+      <div class="code-sheet" id="code-sheet"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import loadMujoco from './web/mujoco_wasm.js';
+    import * as THREE from './web/three.module.js';
+    import { OrbitControls } from './web/OrbitControls.js';
+
+    // --- 1. Render exact syntax-highlighted 816-byte Python code ---
+    const CODE_LINES = [
+      { kind: 'muted', txt: 'import mujoco' },
+      { kind: 'pill',  txt: 'from numpy import*' },
+      { kind: 'space' },
+      { kind: 'muted', txt: 'M = mujoco.MjModel.from_xml_path("g1_scene.xml"); d = mujoco.MjData(M)' },
+      { kind: 'muted', txt: 'p = c = w = v = o = 0; V, W = 1.5, 0.' },
+      { kind: 'space' },
+      { kind: 'muted', txt: 'for _ in range(19000):' },
+      { kind: 'block', lines: [
+        "C=clip;Z=lambda x:C(x,0,1);g=r_[1,-1];q,x,y,z=d.qpos[3:7];U=q-1j*z;x,y,X,Y=(U*r_[2*x+2j*y,d.qvel[:2]@[U,1j*U]]).view('d')",
+        'a,B,u,A,m,f,j,n,Q,l,K,G=(r_[*b"i==Q*&.1A7l]"]-35)/64;b,s,k=Z([-7*v,5*abs(o)-9*abs(v),fmax(v,X)-.5]);L=.8-.6*k',
+        'o+=.01*(C(W,-L,L)-o);v+=.001*C(4*(C(V,-.4,1.5-abs(W))-v),-1,.7+2*(v<.5))',
+        'E=.004*(33*(v*v+o*o)+9*X*X>s+.1);c=Z(c+E-.002);w=Z(w+E*(c>.6)-.002);p+=.03*(a+B*k+.4*b)*(w>0)',
+        'N=A-m*b;O=c*(f+.08*b);e=y+O;q=u*c-.05*k;D=K*k+.3*s+.1*b-l;S=Z((g*sin(p)+D)/(1+D));T=1-S;P=Z(v-.5)*Z(g*cos(p))*T;I=w*(n+Q*k+.2*s)*S',
+        'h=w*v*(j-.04*v)*g*cos(p+.8);R=.02*g*c+w*S*(.2*Y-x)-.1*T*x;F=.2*T*e',
+        'd.ctrl=r_[c_[(N-1)*q+.5*O-.4*s*I+h+F-w*S*e,R,.12*w*o*(1+s)*(S-.85*T),q+I-.5*P,',
+        '    -N*q-(G-.3*s)*I+.1*(P+C(X-C(V,-.4*b,9),-.3*(s+b),1))+F,-.7*R].flat,-.2*r_[-o,x,e],c_[.2-.6*h,.2*g,[[0,1.4,0,0,0]]*2].flat]',
+      ]},
+      { kind: 'muted', txt: '    mujoco.mj_step(M, d)' },
+    ];
+
+    const TOK_RE = /(b"[^"]*"|'[^']*'|"[^"]*"|\b(?:from|import|lambda|for|in)\b|\b(?:clip|abs|fmax|sin|cos|view|r_|c_|flat|range)\b|(?:\d+\.\d*|\.\d+|\d+)(?:j|e[+-]?\d+)?|:=|\+=|[=+*/@<>-]+|\s+|.)/g;
+    const esc = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    function highlightLine(line, muted = false) {
+      const toks = line.match(TOK_RE) || [];
+      return toks.map(t => {
+        const e = esc(t);
+        if (muted) return /^(import|for|in)$/.test(t) ? `<span class="mkw">${e}</span>` : e;
+        if (t.startsWith('b"')) return `<span class="wt">${e}</span>`;
+        if (t.startsWith("'") || t.startsWith('"')) return `<span class="str">${e}</span>`;
+        if (/^(from|import|lambda|:=|\+=|[=+*/@<>-])$/.test(t)) return `<span class="kw">${e}</span>`;
+        if (/^(clip|abs|fmax|sin|cos|view|r_|c_|flat)$/.test(t)) return `<span class="fn">${e}</span>`;
+        if (/^(?:\d+\.\d*|\.\d+|\d+)(?:j|e[+-]?\d+)?$/.test(t)) return `<span class="num">${e}</span>`;
+        return e;
+      }).join('');
+    }
+
+    const sheetEl = document.getElementById('code-sheet');
+    sheetEl.innerHTML = CODE_LINES.map(row => {
+      if (row.kind === 'space') return '<div class="ln-spacer"></div>';
+      if (row.kind === 'muted') return `<div class="ln-muted">${highlightLine(row.txt, true)}</div>`;
+      if (row.kind === 'pill') return `<div><span class="hl-pill">${highlightLine(row.txt)}</span></div>`;
+      if (row.kind === 'block') {
+        return `<div class="hl-block">${row.lines.map(l => `<div>${highlightLine(l)}</div>`).join('')}</div>`;
+      }
+      return '';
+    }).join('');
+
+    // --- 2. Setup Z-Up Three.js Studio Scene (matching minimalist showcase video) ---
+    const canvas = document.getElementById('sim-canvas');
+    const cardEl = canvas.parentElement;
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0xf5f8fc, 18, 45);
+
+    const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.08, 80);
+    camera.up.set(0, 0, 1);
+    camera.position.set(-2.20, 1.98, 1.58);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.target.set(0, 0, 0.75);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = false;
+    controls.minDistance = 1.35;
+    controls.maxDistance = 7.5;
+    controls.maxPolarAngle = Math.PI * 0.485;
+    controls.update();
+
+    let userDraggingCam = false;
+    controls.addEventListener('start', () => { userDraggingCam = true; });
+    controls.addEventListener('end', () => { userDraggingCam = false; });
+
+    // Clean studio lighting + dynamic tracking shadow camera
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0xe2eaf4, 1.48);
+    hemiLight.position.set(0, 0, 10);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.52);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 0.5;
+    keyLight.shadow.camera.far = 16;
+    const shSpan = 2.4;
+    keyLight.shadow.camera.left = -shSpan;
+    keyLight.shadow.camera.right = shSpan;
+    keyLight.shadow.camera.top = shSpan;
+    keyLight.shadow.camera.bottom = -shSpan;
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+    scene.add(keyLight.target);
+
+    const fillLight = new THREE.DirectionalLight(0xeef4ff, 0.48);
+    fillLight.position.set(-4, 5, 4);
+    scene.add(fillLight);
+
+    // Procedural architectural checker floor texture matching showcase video
+    function createCheckerTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f2f5fa';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.fillStyle = '#e7edf5';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillRect(256, 256, 256, 256);
+      ctx.strokeStyle = '#dbe3ef';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(0, 0, 256, 256);
+      ctx.strokeRect(256, 0, 256, 256);
+      ctx.strokeRect(0, 256, 256, 256);
+      ctx.strokeRect(256, 256, 256, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(80, 80);
+      tex.anisotropy = 8;
+      return tex;
+    }
+
+    const floorMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ map: createCheckerTexture(), roughness: 0.88, metalness: 0.02 })
+    );
+    floorMesh.receiveShadow = true;
+    scene.add(floorMesh);
+
+    // Minimalist violet breadcrumb trail spheres
+    const MAX_TRAIL = 120;
+    const trailGeo = new THREE.SphereGeometry(0.020, 12, 10);
+    const trailMat = new THREE.MeshStandardMaterial({ color: 0x7b5ce6, roughness: 0.4, transparent: true, opacity: 0.62 });
+    const trailInst = new THREE.InstancedMesh(trailGeo, trailMat, MAX_TRAIL);
+    trailInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    trailInst.count = 0;
+    scene.add(trailInst);
+    const trailPts = [];
+    const tmpMat4 = new THREE.Matrix4();
+
+    function resizeRenderer() {
+      const w = cardEl.clientWidth;
+      const h = cardEl.clientHeight;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / Math.max(1, h);
+      camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', resizeRenderer);
+    resizeRenderer();
+
+    // --- 3. Input Handling: Keyboard (Arrows / WASD + Shift) + On-Screen Touch/Mouse Keycaps ---
+    const kbKeys = new Set();
+    const ptrKeys = new Set();
+    let touchShiftLatched = false;
+    let autoMode = true;
+    let autoStartT = 0;
+
+    const btnAuto = document.getElementById('btn-auto');
+    const autoLabel = document.getElementById('auto-label');
+    const btnReset = document.getElementById('btn-reset');
+    const keyEls = new Map();
+    document.querySelectorAll('.keycap[data-key]').forEach(el => keyEls.set(el.dataset.key, el));
+
+    function setAutoMode(on, simTime = 0) {
+      autoMode = on;
+      if (on) autoStartT = simTime;
+      btnAuto.classList.toggle('active', on);
+      autoLabel.textContent = on ? 'Auto' : 'Manual';
+    }
+
+    const KEY_MAP = {
+      ArrowUp: 'UP', KeyW: 'UP',
+      ArrowDown: 'DOWN', KeyS: 'DOWN',
+      ArrowLeft: 'LEFT', KeyA: 'LEFT',
+      ArrowRight: 'RIGHT', KeyD: 'RIGHT',
+      ShiftLeft: 'SHIFT', ShiftRight: 'SHIFT',
+    };
+
+    window.addEventListener('keydown', e => {
+      if (e.code === 'KeyR') { resetSim(); return; }
+      if (e.code === 'KeyM') { setAutoMode(!autoMode, currentSimTime()); return; }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        kbKeys.clear(); ptrKeys.clear(); touchShiftLatched = false;
+        setAutoMode(false);
+        return;
+      }
+      const mapped = KEY_MAP[e.code];
+      if (mapped) {
+        if (e.code.startsWith('Arrow')) e.preventDefault();
+        kbKeys.add(mapped);
+        if (mapped !== 'SHIFT') setAutoMode(false);
+      }
+    });
+
+    window.addEventListener('keyup', e => {
+      const mapped = KEY_MAP[e.code];
+      if (mapped) kbKeys.delete(mapped);
+    });
+    window.addEventListener('blur', () => { kbKeys.clear(); ptrKeys.clear(); });
+
+    keyEls.forEach((el, kName) => {
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        el.setPointerCapture(e.pointerId);
+        if (kName === 'SHIFT' && e.pointerType === 'touch') {
+          touchShiftLatched = !touchShiftLatched;
+        } else {
+          ptrKeys.add(kName);
+        }
+        if (kName !== 'SHIFT') setAutoMode(false);
+      });
+      const release = e => {
+        if (!(kName === 'SHIFT' && e.pointerType === 'touch')) {
+          ptrKeys.delete(kName);
+        }
+      };
+      el.addEventListener('pointerup', release);
+      el.addEventListener('pointercancel', release);
+      el.addEventListener('lostpointercapture', release);
+    });
+
+    function autoTourKeys(td) {
+      const t = td % 39.2;
+      const s = new Set();
+      if (t < 1.2) return s;
+      if (t < 4.5) { s.add('UP'); return s; }
+      if (t < 9.5) { s.add('UP'); s.add('SHIFT'); return s; }
+      if (t < 12.2) return s;
+      if (t < 19.2) { s.add('UP'); s.add('LEFT'); return s; }
+      if (t < 24.2) { s.add('UP'); s.add('SHIFT'); return s; }
+      if (t < 27.8) return s;
+      if (t < 31.5) { s.add('DOWN'); return s; }
+      if (t < 32.5) return s;
+      if (t < 35.3) { s.add('LEFT'); return s; }
+      if (t < 38.1) { s.add('RIGHT'); return s; }
+      return s;
+    }
+
+    function getActiveKeys(simTime) {
+      if (autoMode) return autoTourKeys(simTime - autoStartT);
+      const out = new Set([...kbKeys, ...ptrKeys]);
+      if (touchShiftLatched) out.add('SHIFT');
+      return out;
+    }
+
+    function syncKeycapUI(activeSet) {
+      keyEls.forEach((el, kName) => {
+        el.classList.toggle('pressed', activeSet.has(kName));
+      });
+    }
+
+    // --- 4. Load MuJoCo WASM + G1 Scene & Meshes ---
+    const MESH_FILES = [
+      'head_link.STL', 'left_ankle_pitch_link.STL', 'left_ankle_roll_link.STL', 'left_elbow_link.STL',
+      'left_hip_pitch_link.STL', 'left_hip_roll_link.STL', 'left_hip_yaw_link.STL', 'left_knee_link.STL',
+      'left_rubber_hand.STL', 'left_shoulder_pitch_link.STL', 'left_shoulder_roll_link.STL',
+      'left_shoulder_yaw_link.STL', 'left_wrist_pitch_link.STL', 'left_wrist_roll_link.STL',
+      'left_wrist_yaw_link.STL', 'logo_link.STL', 'pelvis.STL', 'pelvis_contour_link.STL',
+      'right_ankle_pitch_link.STL', 'right_ankle_roll_link.STL', 'right_elbow_link.STL',
+      'right_hip_pitch_link.STL', 'right_hip_roll_link.STL', 'right_hip_yaw_link.STL', 'right_knee_link.STL',
+      'right_rubber_hand.STL', 'right_shoulder_pitch_link.STL', 'right_shoulder_roll_link.STL',
+      'right_shoulder_yaw_link.STL', 'right_wrist_pitch_link.STL', 'right_wrist_roll_link.STL',
+      'right_wrist_yaw_link.STL', 'torso_link_rev_1_0.STL', 'waist_roll_link_rev_1_0.STL', 'waist_yaw_link_rev_1_0.STL'
+    ];
+
+    const loaderEl = document.getElementById('loader');
+    const loaderFill = document.getElementById('loader-fill');
+    const loaderText = document.getElementById('loader-text');
+
+    let mujoco = null, model = null, data = null;
+    const visualGeomMeshes = [];
+
+    // Exact 12-byte ASCII weights b"i==Q*&.1A7l]"
+    const W12 = Array.from('i==Q*&.1A7l]', ch => (ch.charCodeAt(0) - 35) / 64);
+    const [a, B, u, A, mw, f, j, n, Q, l, K, G] = W12;
+    const C = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+    const Z = x => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+    const ctl = { p: 0, c: 0, w: 0, v: 0, o: 0, X: 0, walkT: 0 };
+
+    function currentSimTime() { return data ? data.time : 0; }
+
+    function resetSim() {
+      if (!model || !data) return;
+      mujoco.mj_resetData(model, data);
+      mujoco.mj_forward(model, data);
+      ctl.p = ctl.c = ctl.w = ctl.v = ctl.o = ctl.X = ctl.walkT = 0;
+      autoStartT = data.time;
+      trailPts.length = 0;
+      trailInst.count = 0;
+      camera.position.set(-2.20, 1.98, 1.58);
+      controls.target.set(0, 0, 0.75);
+      controls.update();
+    }
+
+    btnAuto.addEventListener('click', () => setAutoMode(!autoMode, currentSimTime()));
+    btnReset.addEventListener('click', () => resetSim());
+
+    function keysToVW(keys, simT) {
+      if (simT < 0.5) return [0, 0];
+      const up = keys.has('UP'), dn = keys.has('DOWN'), lf = keys.has('LEFT'), rt = keys.has('RIGHT'), sh = keys.has('SHIFT');
+      const dir = (lf ? 1 : 0) - (rt ? 1 : 0);
+      const jogBrake = ctl.X > 0.52 ? 0.42 : 0.0;
+      if (up && !dn) {
+        if (ctl.v < -0.02 || ctl.X < -0.08) return [0, 0];
+        if (dir !== 0) return ctl.X > 0.65 ? [0.42, 0.0] : [0.44, 0.48 * dir];
+        if (sh) return [ctl.walkT < 1.8 ? 0.52 : (ctl.X > 1.25 ? 0.55 : 1.28), 0.0];
+        return [ctl.X > 0.70 ? 0.45 : 0.52, 0.0];
+      }
+      if (dn && !up) {
+        if (ctl.v > 0.01 || ctl.X > 0.05 || (ctl.v >= 0 && ctl.w > 0.02)) return [jogBrake, 0.0];
+        return [-0.38, 0.35 * dir];
+      }
+      if (dir !== 0) {
+        if (Math.abs(ctl.X) > 0.15 || Math.abs(ctl.v) > 0.03) return [jogBrake, 0.0];
+        return [0.0, 0.76 * dir];
+      }
+      return [jogBrake, 0.0];
+    }
+
+    function stepControllerAndPhysics(activeKeys) {
+      if (ctl.w > 0.95 && ctl.v > 0.2) ctl.walkT += 0.002;
+      else if (ctl.v <= 0.05) ctl.walkT = 0;
+
+      const [V, W] = keysToVW(activeKeys, data.time);
+      const qpos = data.qpos, qvel = data.qvel, ctrl = data.ctrl;
+
+      const qw = qpos[3], qx = qpos[4], qy = qpos[5], qz = qpos[6];
+      const x = 2 * (qw * qx + qz * qy);
+      const y = 2 * (qw * qy - qz * qx);
+      const vx = qvel[0], vy = qvel[1];
+      const r1 = vx * qw + vy * qz, i1 = vy * qw - vx * qz;
+      const X = qw * r1 + qz * i1;
+      const Y = qw * i1 - qz * r1;
+      ctl.X = X;
+
+      const b = Z(-7 * ctl.v);
+      const s = Z(5 * Math.abs(ctl.o) - 9 * Math.abs(ctl.v));
+      const k = Z(Math.max(ctl.v, X) - 0.5);
+      const L = 0.8 - 0.6 * k;
+
+      ctl.o += 0.01 * (C(W, -L, L) - ctl.o);
+      ctl.v += 0.001 * C(4 * (C(V, -0.4, 1.5 - Math.abs(W)) - ctl.v), -1, 0.7 + 2 * (ctl.v < 0.5 ? 1 : 0));
+      const E = (33 * (ctl.v * ctl.v + ctl.o * ctl.o) + 9 * X * X > s + 0.1) ? 0.004 : 0.0;
+      ctl.c = Z(ctl.c + E - 0.002);
+      ctl.w = Z(ctl.w + E * (ctl.c > 0.6 ? 1 : 0) - 0.002);
+      ctl.p += 0.03 * (a + B * k + 0.4 * b) * (ctl.w > 0 ? 1 : 0);
+
+      const N = A - mw * b;
+      const O = ctl.c * (f + 0.08 * b);
+      const e = y + O;
+      const q = u * ctl.c - 0.05 * k;
+      const D = K * k + 0.3 * s + 0.1 * b - l;
+      const sp = Math.sin(ctl.p), cp = Math.cos(ctl.p), cp8 = Math.cos(ctl.p + 0.8);
+      const brk = C(X - C(V, -0.4 * b, 9), -0.3 * (s + b), 1);
+
+      for (let leg = 0; leg < 2; leg++) {
+        const g = leg === 0 ? 1 : -1;
+        const S = Z((g * sp + D) / (1 + D));
+        const T = 1 - S;
+        const P = Z(ctl.v - 0.5) * Z(g * cp) * T;
+        const I = ctl.w * (n + Q * k + 0.2 * s) * S;
+        const h = ctl.w * ctl.v * (j - 0.04 * ctl.v) * g * cp8;
+        const R = 0.02 * g * ctl.c + ctl.w * S * (0.2 * Y - x) - 0.1 * T * x;
+        const F = 0.2 * T * e;
+        const base = leg * 6;
+        ctrl[base + 0] = (N - 1) * q + 0.5 * O - 0.4 * s * I + h + F - ctl.w * S * e;
+        ctrl[base + 1] = R;
+        ctrl[base + 2] = 0.12 * ctl.w * ctl.o * (1 + s) * (S - 0.85 * T);
+        ctrl[base + 3] = q + I - 0.5 * P;
+        ctrl[base + 4] = -N * q - (G - 0.3 * s) * I + 0.1 * (P + brk) + F;
+        ctrl[base + 5] = -0.7 * R;
+
+        const ab = 15 + leg * 7;
+        ctrl[ab + 0] = 0.2 - 0.6 * h;
+        ctrl[ab + 1] = 0.2 * g;
+        ctrl[ab + 2] = 0;
+        ctrl[ab + 3] = 1.4;
+        ctrl[ab + 4] = 0;
+        ctrl[ab + 5] = 0;
+        ctrl[ab + 6] = 0;
+      }
+      ctrl[12] = 0.2 * ctl.o;
+      ctrl[13] = -0.2 * x;
+      ctrl[14] = -0.2 * e;
+
+      mujoco.mj_step(model, data);
+      if (data.qpos[2] < 0.45) resetSim();
+    }
+
+    async function init() {
+      try {
+        let loaded = 0;
+        const totalItems = MESH_FILES.length + 2;
+        const bump = msg => {
+          loaded++;
+          loaderFill.style.width = `${Math.min(100, Math.round((loaded / totalItems) * 100))}%`;
+          if (msg) loaderText.textContent = msg;
+        };
+
+        const [mj, xmlText] = await Promise.all([
+          loadMujoco().then(r => { bump(); return r; }),
+          fetch('./g1_scene.xml').then(r => r.text()).then(t => { bump(); return t; }),
+        ]);
+        mujoco = mj;
+        mujoco.FS.mkdir('/working');
+        mujoco.FS.mount(mujoco.MEMFS, { root: '.' }, '/working');
+        mujoco.FS.mkdir('/working/assets');
+        mujoco.FS.writeFile('/working/g1_scene.xml', xmlText);
+
+        await Promise.all(MESH_FILES.map(async fname => {
+          const buf = await fetch(`./assets/${fname}`).then(r => r.arrayBuffer());
+          mujoco.FS.writeFile(`/working/assets/${fname}`, new Uint8Array(buf));
+          bump(`Loading G1 meshes (${loaded - 2}/${MESH_FILES.length})…`);
+        }));
+
+        loaderText.textContent = 'Compiling 29-DoF physics model…';
+        model = mujoco.MjModel.loadFromXML('/working/g1_scene.xml');
+        data = new mujoco.MjData(model);
+        mujoco.mj_forward(model, data);
+
+        // Build Three.js BufferGeometries directly from MuJoCo compiled meshes
+        const meshGeos = new Array(model.nmesh);
+        for (let mid = 0; mid < model.nmesh; mid++) {
+          const vAdr = model.mesh_vertadr[mid] * 3;
+          const vNum = model.mesh_vertnum[mid] * 3;
+          const fAdr = model.mesh_faceadr[mid] * 3;
+          const fNum = model.mesh_facenum[mid] * 3;
+
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(model.mesh_vert.subarray(vAdr, vAdr + vNum)), 3));
+          geo.setIndex(new THREE.BufferAttribute(new Uint32Array(model.mesh_face.subarray(fAdr, fAdr + fNum)), 1));
+          geo.computeVertexNormals();
+          meshGeos[mid] = geo;
+        }
+
+        const matDark = new THREE.MeshStandardMaterial({ color: 0x262b34, roughness: 0.48, metalness: 0.16 });
+        const matSilver = new THREE.MeshStandardMaterial({ color: 0xe3e8f0, roughness: 0.34, metalness: 0.20 });
+
+        for (let g = 0; g < model.ngeom; g++) {
+          if (model.geom_group[g] !== 2 || model.geom_type[g] !== 7) continue;
+          const meshId = model.geom_dataid[g];
+          if (meshId < 0 || !meshGeos[meshId]) continue;
+          const matId = model.geom_matid[g];
+          const mat = (matId === 0) ? matDark : matSilver;
+          const mesh = new THREE.Mesh(meshGeos[meshId], mat);
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+          mesh.matrixAutoUpdate = false;
+          scene.add(mesh);
+          visualGeomMeshes.push({ geomId: g, mesh });
+        }
+
+        loaderEl.classList.add('hidden');
+        let lastFrameTime = performance.now();
+        let prevTargetX = 0, prevTargetY = 0;
+
+        function animate(now) {
+          requestAnimationFrame(animate);
+          const wallDt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+
+          const activeKeys = getActiveKeys(data.time);
+          syncKeycapUI(activeKeys);
+
+          const nSub = Math.max(1, Math.min(28, Math.round(wallDt / model.opt.timestep)));
+          for (let i = 0; i < nSub; i++) {
+            stepControllerAndPhysics(getActiveKeys(data.time));
+          }
+
+          // Update every visual geom world transform directly from MuJoCo
+          const xpos = data.geom_xpos;
+          const xmat = data.geom_xmat;
+          for (let i = 0; i < visualGeomMeshes.length; i++) {
+            const { geomId, mesh } = visualGeomMeshes[i];
+            const pOff = geomId * 3, mOff = geomId * 9;
+            mesh.matrix.set(
+              xmat[mOff + 0], xmat[mOff + 1], xmat[mOff + 2], xpos[pOff + 0],
+              xmat[mOff + 3], xmat[mOff + 4], xmat[mOff + 5], xpos[pOff + 1],
+              xmat[mOff + 6], xmat[mOff + 7], xmat[mOff + 8], xpos[pOff + 2],
+              0, 0, 0, 1
+            );
+          }
+
+          // Update footpath trail dots & smooth tracking camera
+          const px = data.qpos[0], py = data.qpos[1];
+          const lastPt = trailPts[trailPts.length - 1];
+          if (!lastPt || Math.hypot(px - lastPt[0], py - lastPt[1]) >= 0.16) {
+            trailPts.push([px, py]);
+            if (trailPts.length > MAX_TRAIL) trailPts.shift();
+            trailInst.count = trailPts.length;
+            for (let i = 0; i < trailPts.length; i++) {
+              tmpMat4.makeTranslation(trailPts[i][0], trailPts[i][1], 0.010);
+              trailInst.setMatrixAt(i, tmpMat4);
+            }
+            trailInst.instanceMatrix.needsUpdate = true;
+          }
+
+          // Pan camera & snap infinite 1m-period checker floor with robot
+          floorMesh.position.set(Math.round(px), Math.round(py), 0);
+          const dx = px - prevTargetX, dy = py - prevTargetY;
+          prevTargetX = px; prevTargetY = py;
+          camera.position.x += dx;
+          camera.position.y += dy;
+          controls.target.set(px, py, 0.75);
+
+          // Gently pan camera azimuth with robot yaw during auto-tour when user isn't orbiting manually
+          if (!userDraggingCam && autoMode) {
+            const qw = data.qpos[3], qx = data.qpos[4], qy = data.qpos[5], qz = data.qpos[6];
+            const yaw = Math.atan2(2 * (qw * qz + qx * qy), 1 - 2 * (qy * qy + qz * qz));
+            const targetAz = (138 * Math.PI / 180) + 0.35 * yaw;
+            const offX = camera.position.x - px, offY = camera.position.y - py;
+            const rPlanar = Math.hypot(offX, offY);
+            const curAz = Math.atan2(offY, offX);
+            let dAz = targetAz - curAz;
+            dAz = Math.atan2(Math.sin(dAz), Math.cos(dAz));
+            const newAz = curAz + 0.03 * dAz;
+            camera.position.x = px + rPlanar * Math.cos(newAz);
+            camera.position.y = py + rPlanar * Math.sin(newAz);
+          }
+
+          // Keep directional shadow frustum centered on G1
+          keyLight.position.set(px + 2.5, py - 3.5, 6.0);
+          keyLight.target.position.set(px, py, 0.5);
+          keyLight.target.updateMatrixWorld();
+
+          controls.update();
+          renderer.render(scene, camera);
+        }
+
+        requestAnimationFrame(animate);
+      } catch (err) {
+        loaderText.textContent = `Error: ${err.message || err}`;
+        console.error(err);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
